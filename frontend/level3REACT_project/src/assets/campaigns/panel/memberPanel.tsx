@@ -1,3 +1,4 @@
+import axios from "axios";
 import { api, errorHandler } from "../../authentification/api";
 import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
@@ -13,18 +14,30 @@ export default function MembersPanel({
   isGM: boolean;
 }) {
   const [members, setMembers] = useState<Member[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
-  async function reload() {
+  async function reload(signal?: AbortSignal) {
+    setLoading(true);
     try {
-      const response = await api.get(`/campaigns/${campaignId}/members`);
+      const response = await api.get(`/campaigns/${campaignId}/members`, {
+        signal,
+      });
       setMembers(response.data.data);
+      setLoadFailed(false);
     } catch (error) {
+      if (axios.isCancel(error)) return;
+      setLoadFailed(true);
       toast.error(errorHandler(error));
+    } finally {
+      if (!signal?.aborted) setLoading(false);
     }
   }
 
   useEffect(() => {
-    reload();
+    const controller = new AbortController();
+    reload(controller.signal);
+    return () => controller.abort();
   }, [campaignId]);
 
   async function updateMember(
@@ -57,10 +70,25 @@ export default function MembersPanel({
     <section className={ui.panel}>
       <div className={ui.panelTitle}>
         <h2 className={ui.h2}>Party</h2>
-        <button type="button" className={ui.button("ghost", "sm")} onClick={reload}>
+        <button
+          type="button"
+          className={ui.button("ghost", "sm")}
+          onClick={() => reload()}
+          disabled={loading}
+        >
           Refresh
         </button>
       </div>
+
+      {members.length === 0 && (
+        <p className={ui.mutedP}>
+          {loading
+            ? "Loading the party…"
+            : loadFailed
+              ? "Couldn't load the party. Try Refresh."
+              : "No one has joined yet."}
+        </p>
+      )}
 
       <ul className={ui.list}>
         {members.map((member) => (
@@ -70,7 +98,9 @@ export default function MembersPanel({
               {member.role === "gm" ? (
                 <span className={ui.badge("gold")}>GM</span>
               ) : (
-                <span className={ui.statusBadge(member.status)}>{member.status}</span>
+                <span className={ui.statusBadge(member.status)}>
+                  {member.status}
+                </span>
               )}
               {member.role !== "gm" && !member.can_roll_dice && (
                 <span className={ui.badge("danger")}>No dice</span>
@@ -83,7 +113,9 @@ export default function MembersPanel({
                   className={ui.selectCompact}
                   value={member.status}
                   onChange={(e) =>
-                    updateMember(member.id, { status: e.target.value as PlayerStatus })
+                    updateMember(member.id, {
+                      status: e.target.value as PlayerStatus,
+                    })
                   }
                 >
                   {PLAYER_STATUSES.map((s) => (
@@ -99,7 +131,9 @@ export default function MembersPanel({
                     className={ui.checkbox}
                     checked={member.can_roll_dice}
                     onChange={(e) =>
-                      updateMember(member.id, { can_roll_dice: e.target.checked })
+                      updateMember(member.id, {
+                        can_roll_dice: e.target.checked,
+                      })
                     }
                   />
                   Dice

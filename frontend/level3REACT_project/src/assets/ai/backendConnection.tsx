@@ -7,7 +7,7 @@ type PromptResponse = {
   response: string;
 };
 
-export default function BackendConnection() {
+export default function BackendConnection({ campaignId }: { campaignId: string }) {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [response, setResponse] = useState("");
@@ -22,9 +22,12 @@ export default function BackendConnection() {
     setIsError(false);
 
     try {
-      const result = await api.post<PromptResponse>("/api/prompt", {
-        prompt: input,
-      });
+      const result = await api.post<PromptResponse>(
+        `/api/prompt/${campaignId}`,
+        {
+          prompt: input,
+        },
+      );
       setResponse(result.data.response);
     } catch (error) {
       setIsError(true);

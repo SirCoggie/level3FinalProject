@@ -1,3 +1,4 @@
+import axios from "axios";
 import { api, errorHandler } from "../../authentification/api";
 import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
@@ -26,29 +27,42 @@ export default function DicePanel({
   const [rolls, setRolls] = useState<DiceHistory[]>([]);
   const [lastResult, setLastResult] = useState<{ dice: string; value: number } | null>(null);
   const [rolling, setRolling] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(true);
+  const [historyFailed, setHistoryFailed] = useState(false);
 
-  async function loadCharacter() {
+  async function loadCharacter(signal?: AbortSignal) {
     try {
-      const response = await api.get(`/campaigns/${campaignId}/characters?mine=true`);
+      const response = await api.get(`/campaigns/${campaignId}/characters?mine=true`, {
+        signal,
+      });
       const active = response.data.data.filter((c: Character) => c.is_active);
       setSelectedCharacter(active[0] ?? null);
     } catch (error) {
+      if (axios.isCancel(error)) return;
       toast.error(errorHandler(error));
     }
   }
 
-  async function getRollHistory() {
+  async function getRollHistory(signal?: AbortSignal) {
+    setLoadingHistory(true);
     try {
-      const response = await api.get(`/campaigns/${campaignId}/rolls`);
+      const response = await api.get(`/campaigns/${campaignId}/rolls`, { signal });
       setRolls(response.data.data);
+      setHistoryFailed(false);
     } catch (error) {
+      if (axios.isCancel(error)) return;
+      setHistoryFailed(true);
       toast.error(errorHandler(error));
+    } finally {
+      if (!signal?.aborted) setLoadingHistory(false);
     }
   }
 
   useEffect(() => {
-    loadCharacter();
-    getRollHistory();
+    const controller = new AbortController();
+    loadCharacter(controller.signal);
+    getRollHistory(controller.signal);
+    return () => controller.abort();
   }, [campaignId]);
 
   async function rollDice(diceType: string) {
@@ -121,7 +135,13 @@ export default function DicePanel({
 
       <h3 className={ui.h3}>Recent rolls</h3>
       {rolls.length === 0 ? (
-        <p className={ui.mutedP}>No one has rolled yet!</p>
+        <p className={ui.mutedP}>
+          {loadingHistory
+            ? "Loading rolls…"
+            : historyFailed
+              ? "Couldn't load the rolls. Try Refresh."
+              : "No one has rolled yet!"}
+        </p>
       ) : (
         <ul className={`${ui.list} ${ui.rollHistory}`}>
           {rolls.map((roll) => (

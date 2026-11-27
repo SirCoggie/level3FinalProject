@@ -8,17 +8,36 @@ from src.authentification.authentification_function import require_gm, get_app_u
 router = APIRouter()
 
 
+def display_name(member: dict, seat_names: dict) -> str:
+    name = seat_names.get(member["user_id"])
+    if name:
+        return name
+    if member["role"] == "gm":
+        return "Game Master"
+    return "Unknown player"
+
+
 @router.get("/campaigns/{campaign_id}/members")
 def view_members(campaign_id: UUID, current_user=Depends(get_app_user)):
     get_membership(campaign_id, current_user["id"])
     result = (
         supabase.table("campaign_members")
-        .select("id,user_id,role,status,can_roll_dice,joined_at,app_users(email)")
+        .select("id,user_id,role,status,can_roll_dice,joined_at")
         .eq("campaign_id", str(campaign_id))
         .order("joined_at")
         .execute()
     )
-    return {"data": result.data}
+    invites = (
+        supabase.table("invite_tokens")
+        .select("seat_user_id,name")
+        .eq("campaign_id", str(campaign_id))
+        .not_.is_("seat_user_id", "null")
+        .execute()
+    )
+    seat_names = {row["seat_user_id"]: row["name"] for row in invites.data}
+
+    members = [{**member, "display_name": display_name(member, seat_names)} for member in result.data]
+    return {"data": members}
 
 
 @router.delete("/campaigns/{campaign_id}/members/{member_id}")

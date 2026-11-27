@@ -1,7 +1,7 @@
 import { api, errorHandler } from "../../authentification/api";
 import { useState } from "react";
 import { toast } from "react-toastify";
-import type { Character } from "./types";
+import type { Character, SheetValue, SheetField } from "./types";
 import * as ui from "../../../ui";
 
 type Props = {
@@ -9,6 +9,8 @@ type Props = {
   ownerName: string;
   isGM: boolean;
   campaignId: string;
+  sheetFields: SheetField[];
+  myUserId: string;
   onChanged: () => void;
 };
 
@@ -17,40 +19,51 @@ export default function CharacterCard({
   ownerName,
   isGM,
   campaignId,
+  sheetFields,
+  myUserId,
   onChanged,
 }: Props) {
   const [isEditing, setIsEditing] = useState(false);
   const [draftName, setDraftName] = useState("");
   const [draftNotes, setDraftNotes] = useState("");
-  const [draftSheet, setDraftSheet] = useState<Record<string, string>>({});
+  const [draftSheet, setDraftSheet] = useState<Record<string, SheetValue>>({});
 
   const url = `/campaigns/${campaignId}/characters/${character.id}`;
-  const sheet = character.sheet_data ?? {};
+  const canEditSheet = isGM || character.user_id === myUserId;
+
+  function valueOf(field: SheetField): SheetValue {
+    return character.sheet_data[field.name] ?? field.default;
+  }
 
   function startEditing() {
     setDraftName(character.name);
     setDraftNotes(character.notes ?? "");
-    const asText: Record<string, string> = {};
-    for (const [label, value] of Object.entries(sheet)) {
-      asText[label] = value == null ? "" : String(value);
+    const draft: Record<string, SheetValue> = {};
+    for (const field of sheetFields) {
+      draft[field.name] = valueOf(field);
     }
-    setDraftSheet(asText);
+    setDraftSheet(draft);
     setIsEditing(true);
   }
 
-  function updateState(label: string, text: string) {
-    setDraftSheet((prev) => ({ ...prev, [label]: text }));
+  function updateState(field: SheetField, text: string) {
+    const value = typeof field.default === "number" ? Number(text) : text;
+    setDraftSheet({ ...draftSheet, [field.name]: value });
   }
 
   async function saveChanges() {
     try {
-      await api.patch(url, {
-        name: draftName,
-        notes: draftNotes,
-        sheet_data: draftSheet,
-      });
+      if (isGM) {
+        await api.patch(url, {
+          name: draftName,
+          notes: draftNotes,
+          sheet_data: draftSheet,
+        });
+      } else {
+        await api.patch(`${url}/game_sheet`, { sheet_data: draftSheet });
+      }
       setIsEditing(false);
-      toast.success("Character saved");
+      toast.success("Character saved!");
       onChanged();
     } catch (error) {
       toast.error(errorHandler(error));
@@ -80,13 +93,14 @@ export default function CharacterCard({
         </label>
 
         <div className={ui.sheet}>
-          {Object.entries(draftSheet).map(([label, value]) => (
-            <label key={label} className={ui.label}>
-              {label}
+          {sheetFields.map((field) => (
+            <label key={field.name} className={ui.label}>
+              {field.name}
               <input
                 className={ui.input}
-                value={value}
-                onChange={(e) => updateState(label, e.target.value)}
+                type={typeof field.default === "number" ? "number" : "text"}
+                value={draftSheet[field.name] ?? ""}
+                onChange={(e) => updateState(field, e.target.value)}
               />
             </label>
           ))}
@@ -102,7 +116,11 @@ export default function CharacterCard({
         </label>
 
         <div className={ui.row}>
-          <button type="button" className={ui.button("primary")} onClick={saveChanges}>
+          <button
+            type="button"
+            className={ui.button("primary")}
+            onClick={saveChanges}
+          >
             Save
           </button>
           <button
@@ -125,28 +143,39 @@ export default function CharacterCard({
         {!character.is_active && <span className={ui.badge()}>Retired</span>}
       </h3>
 
-      {Object.keys(sheet).length > 0 && (
+      {sheetFields.length > 0 && (
         <dl className={ui.sheet}>
-          {Object.entries(sheet).map(([label, value]) => (
-            <div key={label} className={ui.sheetCell}>
-              <dt className={ui.sheetLabel}>{label}</dt>
-              <dd className={ui.sheetValue}>
-                {value === "" || value == null ? "-" : String(value)}
-              </dd>
-            </div>
-          ))}
+          {sheetFields.map((field) => {
+            const value = valueOf(field);
+            return (
+              <div key={field.name} className={ui.sheetCell}>
+                <dt className={ui.sheetLabel}>{field.name}</dt>
+                <dd className={ui.sheetValue}>
+                  {value === "" || value == null ? "-" : String(value)}
+                </dd>
+              </div>
+            );
+          })}
         </dl>
       )}
-
       {character.notes && <p className={ui.mutedP}>{character.notes}</p>}
 
-      {isGM && (
+      {canEditSheet && (
         <div className={ui.row}>
-          <button type="button" className={ui.button("stone", "sm")} onClick={startEditing}>
+          <button
+            type="button"
+            className={ui.button("stone", "sm")}
+            onClick={startEditing}
+          >
             Edit
           </button>
-          {character.is_active && (
-            <button type="button" className={ui.button("danger", "sm")} onClick={retire}>
+
+          {isGM && character.is_active && (
+            <button
+              type="button"
+              className={ui.button("danger", "sm")}
+              onClick={retire}
+            >
               Retire
             </button>
           )}

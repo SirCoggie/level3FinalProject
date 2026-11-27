@@ -1,8 +1,15 @@
+import os
 from fastapi.middleware.cors import CORSMiddleware
+
+DEFAULT_ORIGINS = [
+    "https://dnd-final-project.vercel.app",
+    "http://localhost:5173",
+]
 
 
 def middleware(app):
-    origins = ["https://dnd-final-project.vercel.app"]
+    extra = os.getenv("CORS_ORIGINS", "")
+    origins = DEFAULT_ORIGINS + [o.strip().rstrip("/") for o in extra.split(",") if o.strip()]
 
     app.add_middleware(
         CORSMiddleware,

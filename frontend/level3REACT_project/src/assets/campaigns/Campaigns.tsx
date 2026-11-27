@@ -1,3 +1,4 @@
+import axios from "axios";
 import { api, errorHandler } from "../authentification/api";
 import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
@@ -9,41 +10,55 @@ import InvitePanel from "./panel/invitePanel";
 import DicePanel from "./panel/dicePanel";
 import BackendConnection from "../ai/backendConnection";
 import * as ui from "../../ui";
-
-type CampaignData = {
-  id: string;
-  name: string;
-  description: string | null;
-  gm_user_id: string;
-  game_system_id: string | null;
-  is_active: boolean;
-  dice_rolling_paused: boolean;
-  created_at: string;
-  updated_at: string;
-};
+import type { SheetField, CampaignData } from "./panel/types";
 
 export default function MainCampaignPage() {
   const { campaignId } = useParams<{ campaignId: string }>();
+  const [sheetFields, setSheetfields] = useState<SheetField[]>([]);
   const [isGm, setIsGm] = useState(false);
   const [campaignData, setCampaignData] = useState<CampaignData | null>(null);
   const [userId, setUserId] = useState("");
   const [error, setError] = useState("");
 
-  async function loadPage() {
+  async function fetchSheet(
+    gameId: string,
+    signal?: AbortSignal,
+  ): Promise<SheetField[]> {
     try {
-      const response = await api.get(`/campaigns/${campaignId}`);
+      const response = await api.get(`/game_sheet/${gameId}`, { signal });
+      return response.data.data.sheet_template?.fields ?? [];
+    } catch (error) {
+      if (!axios.isCancel(error)) toast.error(errorHandler(error));
+      return [];
+    }
+  }
+
+  async function loadPage(signal?: AbortSignal) {
+    try {
+      const response = await api.get(`/campaigns/${campaignId}`, { signal });
       const res = response.data;
+      const gameId: string | null = res.data.game_system_id;
+      const fields = gameId ? await fetchSheet(gameId, signal) : [];
+      if (signal?.aborted) return;
+
+      setSheetfields(fields);
       setIsGm(res.my_role === "gm");
-      setCampaignData(res.data);
       setUserId(res.user_id);
+      setCampaignData(res.data);
     } catch (err) {
+      if (axios.isCancel(err)) return;
       setError(errorHandler(err));
       toast.error(errorHandler(err));
     }
   }
 
   useEffect(() => {
-    if (campaignId) loadPage();
+    if (!campaignId) return;
+    setCampaignData(null);
+    setError("");
+    const controller = new AbortController();
+    loadPage(controller.signal);
+    return () => controller.abort();
   }, [campaignId]);
 
   if (!campaignId) return <p className={ui.loading}>No campaign selected!</p>;
@@ -70,7 +85,9 @@ export default function MainCampaignPage() {
           </p>
         </div>
         <div className={ui.row}>
-          {!campaignData.is_active && <span className={ui.badge()}>Frozen</span>}
+          {!campaignData.is_active && (
+            <span className={ui.badge()}>Frozen</span>
+          )}
           {campaignData.dice_rolling_paused && (
             <span className={ui.badge("danger")}>Dice paused</span>
           )}
@@ -87,7 +104,12 @@ export default function MainCampaignPage() {
 
       <div className={ui.campaignGrid}>
         <DicePanel campaignId={campaignId} isGM={isGm} />
-        <CharacterPanel isGM={isGm} campaignId={campaignId} myUserId={userId} />
+        <CharacterPanel
+          isGM={isGm}
+          campaignId={campaignId}
+          myUserId={userId}
+          sheetFields={sheetFields}
+        />
         <MembersPanel isGM={isGm} campaignId={campaignId} />
 
         {isGm && (
@@ -99,10 +121,10 @@ export default function MainCampaignPage() {
               description={campaignData.description}
               is_active={campaignData.is_active}
               dice_rolling_paused={campaignData.dice_rolling_paused}
-              onChanged={loadPage}
+              onChanged={() => loadPage()}
             />
             <InvitePanel isGM={isGm} campaignId={campaignId} />
-            <BackendConnection />
+            <BackendConnection campaignId={campaignId} />
           </>
         )}
       </div>

@@ -15,11 +15,15 @@ export const PLAYER_STATUSES: PlayerStatus[] = [
   "love-sick",
 ];
 
+export type SheetValue = string | number;
+
+export type SheetField = { name: string; default: SheetValue };
+
 export type Character = {
   id: string;
   user_id: string;
   name: string;
-  sheet_data: Record<string, unknown>;
+  sheet_data: Record<string, SheetValue>;
   notes: string | null;
   is_active: boolean;
   created_at: string;
@@ -32,14 +36,34 @@ export type Member = {
   status: PlayerStatus;
   can_roll_dice: boolean;
   joined_at: string;
-  app_users: { email: string } | null;
+  display_name: string;
 };
 
 export function memberName(member: Member | undefined): string {
-  const email = member?.app_users?.email;
-  if (!email) return "Unknown player";
-  if (email.endsWith("@seats.invalid")) {
-    return `Player ${email.replace("seat-", "").slice(0, 6)}`;
-  }
-  return email;
+  return member?.display_name || "Unknown player";
 }
+
+export type Campaign = {
+  id: string;
+  name: string;
+  description?: string | null;
+  is_active?: boolean;
+};
+
+export type GameSys = {
+  id: string;
+  name: string;
+  sheet_template: { fields: SheetField[] } | null;
+};
+
+export type CampaignData = {
+  id: string;
+  name: string;
+  description: string | null;
+  gm_user_id: string;
+  game_system_id: string | null;
+  is_active: boolean;
+  dice_rolling_paused: boolean;
+  created_at: string;
+  updated_at: string;
+};

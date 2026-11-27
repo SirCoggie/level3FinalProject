@@ -29,8 +29,10 @@ def blank_sheet(campaign_id: UUID) -> dict:
     if not game.data or not game.data[0]["sheet_template"]:
         return {}
     fields = game.data[0]["sheet_template"].get("fields", [])
-    return {field: "" for field in fields}
-
+    sheet = {}
+    for field in fields:
+        sheet[field["name"]] = field["default"]
+    return sheet
 
 @router.post("/campaigns/{campaign_id}/characters")
 def create_characters(campaign_id: UUID, body: CreateCharacter, current_user=Depends(require_gm)):

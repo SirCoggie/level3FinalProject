@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { registerUser } from "./register";
 import type { AuthCredentials } from "./register";
 import { Link, useNavigate } from "react-router-dom";
@@ -11,11 +11,18 @@ export default function Register() {
   const [password, setPassword] = useState("");
   const [message, setResponse] = useState("");
   const [signup_code, setCode] = useState("");
+  const [loading, setLoading] = useState(false);
+  const submitting = useRef(false);
 
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
+
+    if (submitting.current) return;
+    submitting.current = true;
+    setLoading(true);
+    setResponse("");
 
     const credentials: AuthCredentials = { email, password, signup_code };
 
@@ -26,6 +33,9 @@ export default function Register() {
     } catch (error) {
       toast.error(errorHandler(error));
       setResponse(errorHandler(error));
+    } finally {
+      submitting.current = false;
+      setLoading(false);
     }
   };
 
@@ -70,8 +80,14 @@ export default function Register() {
             />
           </label>
 
-          <button type="submit" className={ui.button("primary")}>
-            Create GM account
+          <button
+            type="submit"
+            className={ui.button("primary")}
+            disabled={loading}
+          >
+            {loading
+              ? "Creating account on a sleepy backend..."
+              : "Create GM account"}
           </button>
         </form>
 

@@ -1,3 +1,4 @@
+import os
 import secrets
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
@@ -9,7 +10,7 @@ router = APIRouter()
 
 
 def frontend_url() -> str:
-    return "https://dnd-final-project.vercel.app"
+    return os.getenv("FRONTEND_URL", "https://dnd-final-project.vercel.app").rstrip("/")
 
 
 def seat_email(invite_id: str) -> str:

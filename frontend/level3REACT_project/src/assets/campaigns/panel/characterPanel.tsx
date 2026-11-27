@@ -1,38 +1,55 @@
+import axios from "axios";
 import { api, errorHandler } from "../../authentification/api";
 import React, { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import CharacterCard from "./CharacterCard";
 import { memberName } from "./types";
-import type { Character, Member } from "./types";
+import type { Character, Member, SheetField } from "./types";
 import * as ui from "../../../ui";
 
 type Props = {
   campaignId: string;
   isGM: boolean;
   myUserId: string;
+  sheetFields: SheetField[];
 };
 
-export default function CharacterPanel({ campaignId, isGM, myUserId }: Props) {
+export default function CharacterPanel({
+  campaignId,
+  isGM,
+  myUserId,
+  sheetFields,
+}: Props) {
   const [characters, setCharacters] = useState<Character[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [ownerId, setOwnerId] = useState("");
   const [newName, setNewName] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
-  async function loadCharacters() {
+  async function loadCharacters(signal?: AbortSignal) {
+    setLoading(true);
     try {
       const [characterRes, memberRes] = await Promise.all([
-        api.get(`/campaigns/${campaignId}/characters`),
-        api.get(`/campaigns/${campaignId}/members`),
+        api.get(`/campaigns/${campaignId}/characters`, { signal }),
+        api.get(`/campaigns/${campaignId}/members`, { signal }),
       ]);
       setCharacters(characterRes.data.data);
       setMembers(memberRes.data.data);
+      setLoadFailed(false);
     } catch (error) {
+      if (axios.isCancel(error)) return;
+      setLoadFailed(true);
       toast.error(errorHandler(error));
+    } finally {
+      if (!signal?.aborted) setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadCharacters();
+    const controller = new AbortController();
+    loadCharacters(controller.signal);
+    return () => controller.abort();
   }, [campaignId]);
 
   async function handleCreate(e: React.SubmitEvent<HTMLFormElement>) {
@@ -59,6 +76,12 @@ export default function CharacterPanel({ campaignId, isGM, myUserId }: Props) {
     return memberName(members.find((m) => m.user_id === userId));
   }
 
+  function emptyText(text: string) {
+    if (loading) return "Loading characters…";
+    if (loadFailed) return "Couldn't load characters. Try Refresh.";
+    return text;
+  }
+
   const visible = isGM ? characters : characters.filter((c) => c.is_active);
   const mine = visible.filter((c) => c.user_id === myUserId);
   const others = visible.filter((c) => c.user_id !== myUserId);
@@ -70,9 +93,11 @@ export default function CharacterPanel({ campaignId, isGM, myUserId }: Props) {
         key={character.id}
         character={character}
         ownerName={ownerName(character.user_id)}
+        sheetFields={sheetFields}
         isGM={isGM}
         campaignId={campaignId}
-        onChanged={loadCharacters}
+        myUserId={myUserId}
+        onChanged={() => loadCharacters()}
       />
     );
   }
@@ -84,7 +109,8 @@ export default function CharacterPanel({ campaignId, isGM, myUserId }: Props) {
         <button
           type="button"
           className={ui.button("ghost", "sm")}
-          onClick={loadCharacters}
+          onClick={() => loadCharacters()}
+          disabled={loading}
         >
           Refresh
         </button>
@@ -121,7 +147,9 @@ export default function CharacterPanel({ campaignId, isGM, myUserId }: Props) {
         <>
           <h3 className={ui.h3}>Your character</h3>
           {mine.length === 0 ? (
-            <p className={ui.mutedP}>You don't have a character yet!</p>
+            <p className={ui.mutedP}>
+              {emptyText("You don't have a character yet!")}
+            </p>
           ) : (
             mine.map(renderCard)
           )}
@@ -131,7 +159,7 @@ export default function CharacterPanel({ campaignId, isGM, myUserId }: Props) {
 
       <h3 className={ui.h3}>{isGM ? "All characters" : "The party"}</h3>
       {others.length === 0 ? (
-        <p className={ui.mutedP}>No characters here yet.</p>
+        <p className={ui.mutedP}>{emptyText("No characters here yet.")}</p>
       ) : (
         others.map(renderCard)
       )}
