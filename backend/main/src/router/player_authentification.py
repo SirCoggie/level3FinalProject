@@ -10,7 +10,7 @@ router = APIRouter()
 
 
 def frontend_url() -> str:
-    return os.getenv("FRONTEND_URL", "https://dnd-final-project.vercel.app").rstrip("/")
+    return "https://dnd-final-project.vercel.app"
 
 
 def seat_email(invite_id: str) -> str:

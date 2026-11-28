@@ -3,7 +3,6 @@ from fastapi.middleware.cors import CORSMiddleware
 
 DEFAULT_ORIGINS = [
     "https://dnd-final-project.vercel.app",
-    "http://localhost:5173",
 ]
 
 

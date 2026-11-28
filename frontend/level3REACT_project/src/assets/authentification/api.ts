@@ -6,12 +6,8 @@ export function errorHandler(error: any) {
   return errorMsg;
 }
 
-const DEFAULT_API_URL = import.meta.env.DEV
-  ? "http://localhost:8000"
-  : "https://level3finalproject.onrender.com";
-
 export const api = axios.create({
-  baseURL: (import.meta.env.VITE_API_URL || DEFAULT_API_URL).replace(/\/+$/, ""),
+  baseURL: "https://level3finalproject.onrender.com",
 });
 
 api.interceptors.request.use(
